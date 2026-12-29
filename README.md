@@ -89,6 +89,28 @@ mysql://utente:password@host:porta/nome_database
 
 con i dati del proprio database MySQL. Nei pacchetti che non contengono `database-config.inc.php` (release fino alla 2026.10.31) la stringa si trova in `app/segreteriacampo/var/1270014001.inc.php`.
 
+### Autenticazione su una tabella esterna (facoltativo)
+
+Se utenti e password stanno in un altro database, nel file `app/segreteriacampo/var/1270014001.inc.php` sostituire
+
+```php
+define('CAMILA_AUTH_DSN', $dsn);
+```
+
+con la stringa di connessione di quel database:
+
+```php
+define('CAMILA_AUTH_DSN', 'mysql://utente:password@host:porta/database_utenti');
+```
+
+Se anche la tabella ha un nome diverso da quella dell'applicazione, aggiungere:
+
+```php
+define('CAMILA_AUTH_TABLE_USERS', 'nome_tabella');
+```
+
+La tabella esterna deve avere le colonne `id`, `username`, `password`, `grp`, `level`, `visibility_type`, `preferences`, `session_id` e da `attrib_01` a `attrib_15`, con le password cifrate dalla funzione PHP `password_hash`. Chi accede deve esistere, con lo stesso nome utente, **anche nella tabella utenti dell'applicazione**.
+
 ---
 
 ## 2.3 Trasferimento dei file sul server
