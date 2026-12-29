@@ -6,7 +6,7 @@
 
 ## Indice
 
-1. [Utilizzo in locale](#1-utilizzo-in-locale)  
+1. [Utilizzo in locale](#1-utilizzo-in-locale)
 2. [Installazione su server remoto (PHP/MySQL)](#2-installazione-su-server-remoto-phpmysql)
 
 ---
@@ -23,8 +23,11 @@ La documentazione aggiornata ed i riferimenti per il download del software è di
 
 # 2. Installazione su server remoto (PHP/MySQL)
 
-La versione di PHP necessaria per eseguire il software è attualmente la 8.3.
+Requisiti del server:
 
+- PHP 8.3
+- un database MySQL, con un utente che possa creare, modificare ed eliminare tabelle
+- **HTTPS**: senza, password e dati di accesso viaggiano in chiaro
 
 ## 2.1 Ottenere il pacchetto
 
@@ -40,20 +43,26 @@ Nella sezione *Release* del repository GitHub:
 segreteriacampo-remote-YYYY-MM-DD.zip
 ```
 
+> ⚠️ Le release fino alla 2026.10.31 compresa non contengono le correzioni di sicurezza di dicembre 2026. Usare una release successiva oppure generare il pacchetto in locale.
+
 ### Opzione B - Generare il pacchetto in locale
+
+Serve un ambiente Linux o Windows con WSL, con `git`, `wget`, `unzip`, `zip`, `tar`, `sed` e `jq` installati.
 
 ```sh
 git clone https://github.com/linkingtechnologies/peichp.git
 cd peichp/
 chmod +x *.sh
-./build-segreteria-campo-remote.sh
+./build-remote-segreteria-campo.sh
 ```
+
+Il risultato è `segreteriacampo-remote-YYYY-MM-DD.zip` se generato con WSL, `segreteriacampo-remote-YYYY-MM-DD.tar.gz` se generato su Linux.
 
 ---
 
 ## 2.2 Preparazione dei file in locale
 
-Estrarre il file ZIP (`segreteriacampo-remote-YYYY-MM-DD.zip`).
+Estrarre l'archivio.
 
 Struttura prevista:
 
@@ -66,68 +75,73 @@ cli.php
 index.php
 ```
 
-Modificare il file:
+Configurare il collegamento al database modificando il file:
 
 ```
-app/segreteriacampo/var/1270014001.inc.php
+app/segreteriacampo/var/database-config.inc.php
 ```
 
-Aggiornando la stringa:
+Sostituire la stringa di esempio:
 
 ```
 mysql://utente:password@host:porta/nome_database
 ```
 
-con i dati per connettersi al proprio database MySQL sul server remoto.
+con i dati del proprio database MySQL. Nei pacchetti che non contengono `database-config.inc.php` (release fino alla 2026.10.31) la stringa si trova in `app/segreteriacampo/var/1270014001.inc.php`.
 
 ---
 
 ## 2.3 Trasferimento dei file sul server
 
-È possibile trasferire i file tramite un client FTP/SFTP come **FileZilla**.
+È possibile trasferire i file tramite un client SFTP come **FileZilla**. Preferire SFTP a FTP, che trasmette la password in chiaro.
 
 ### Esempio con FileZilla
 
-1. Aprire **FileZilla**  
-2. Inserire nella barra superiore:  
-   - **Host:** `sftp://server.example.com` (oppure `ftp://server.example.com`)  
-   - **Nome utente:** username  
-   - **Password:** password  
-   - **Porta:** `22` per SFTP, `21` per FTP  
-3. Cliccare **Connessione rapida**  
-4. Nel pannello sinistro aprire:
-   ```
-   segreteriacampo-remote/
-   ```
+1. Aprire **FileZilla**
+2. Inserire nella barra superiore:
+   - **Host:** `sftp://server.example.com`
+   - **Nome utente:** username
+   - **Password:** password
+   - **Porta:** `22`
+3. Cliccare **Connessione rapida**
+4. Nel pannello sinistro aprire la cartella in cui è stato estratto l'archivio
 5. Nel pannello destro aprire la root web, ad esempio:
    ```
    /var/www/
    ```
-6. Selezionare tutti i file a sinistra e trascinarli a destra  
+6. Selezionare tutti i file a sinistra, compresi quelli nascosti (`.htaccess`), e trascinarli a destra
 7. Attendere il completamento del trasferimento
 
 ---
 
 ## 2.4 Impostazione dei permessi
 
-La cartella `var` deve avere i permessi necessari alla scrittura.
+La cartella `app/segreteriacampo/var`, con le sue sottocartelle, deve essere scrivibile dall'utente con cui gira il server web (ad esempio `www-data`).
 
-### Impostazione dei permessi con FileZilla
-
-1. Nel pannello destro aprire:
-   ```
-   app/segreteriacampo/var
-   ```
-2. Clic destro sulla cartella **var** → **Permessi file…**  
-3. Impostare:
-   - Valore numerico: **777**
-   - Oppure selezionare tutte le caselle (lettura, scrittura, esecuzione)  
-4. Confermare con **OK**  
-5. Applicare i permessi anche alle sottocartelle, se richiesto
+Evitare il permesso `777`, che consente la scrittura a qualsiasi utente del server. Quando è possibile, assegnare la cartella all'utente del server web e usare `750` per le cartelle e `640` per i file. Su un hosting condiviso i permessi predefiniti sono spesso già sufficienti.
 
 ---
 
-## 2.5 Inizializzazione dell’applicazione
+## 2.5 Protezione della cartella `var`
+
+La cartella `var` contiene dati, allegati e log, che non devono essere scaricabili dal web.
+
+- **Apache:** la protezione è affidata ai file `.htaccess` inclusi nel pacchetto. Verificare che il server li applichi (`AllowOverride`).
+- **Nginx:** i file `.htaccess` vengono ignorati. Aggiungere alla configurazione, **prima** del blocco che esegue i file PHP:
+
+  ```nginx
+  location ~ "/app/[^/]+/var(-[0-9a-f]{32})?/" {
+      deny all;
+  }
+  ```
+
+Per verificare, aprire `https://www.example.com/app/segreteriacampo/var/log/`: il server deve rispondere con un errore di accesso negato.
+
+---
+
+## 2.6 Inizializzazione dell'applicazione
+
+> ⚠️ `install.php` non richiede alcun accesso e **ricrea le tabelle del database, cancellando i dati presenti**. Eseguirlo una sola volta, su un database vuoto, ed eliminarlo subito dopo.
 
 Aprire nel browser:
 
@@ -135,13 +149,13 @@ Aprire nel browser:
 https://www.example.com/app/segreteriacampo/install.php
 ```
 
-Seguire la procedura guidata.
+Non c'è una procedura guidata: l'inizializzazione parte appena si apre la pagina, che può restare vuota. Attendere che il caricamento sia terminato e non ricaricarla.
 
 ---
 
-## 2.6 Rimozione del file di installazione
+## 2.7 Rimozione del file di installazione
 
-Per motivi di sicurezza è necessario rimuovere il file `install.php`.
+Finché `install.php` è sul server, chiunque conosca l'indirizzo può azzerare l'applicazione.
 
 ### Rimozione tramite FileZilla
 
@@ -153,21 +167,23 @@ Per motivi di sicurezza è necessario rimuovere il file `install.php`.
    ```
    install.php
    ```
-3. Clic destro → **Elimina**  
+3. Clic destro → **Elimina**
 4. Confermare
-
 
 ---
 
-## 2.7 Accesso all’applicazione
+## 2.8 Primo accesso
 
 👉 **https://www.example.com/app/segreteriacampo**
 
+L'installazione crea due utenti, `admin1` (amministratore) e `oper1` (operatore), con password predefinite uguali in tutte le installazioni.
+
+**Cambiare subito entrambe le password**, oppure eliminare l'utente che non serve, prima di inserire dati reali.
+
 ---
 
-# Guida all’utilizzo
+# Guida all'utilizzo
 
-La guida completa all’utilizzo dell’applicazione è disponibile su:
+La guida completa all'utilizzo dell'applicazione è disponibile su:
 
 👉 **https://help.protezionet.it**
-
