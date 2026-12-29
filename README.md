@@ -112,6 +112,8 @@ con i dati del proprio database MySQL. Nei pacchetti che non contengono `databas
 6. Selezionare tutti i file a sinistra, compresi quelli nascosti (`.htaccess`), e trascinarli a destra
 7. Attendere il completamento del trasferimento
 
+Se non si ha accesso SSH al server, i file `cli.php` (nella cartella principale e in `app/segreteriacampo/`) non servono e si possono eliminare.
+
 ---
 
 ## 2.4 Impostazione dei permessi
